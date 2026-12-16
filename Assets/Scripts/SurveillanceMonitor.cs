@@ -32,7 +32,7 @@ public sealed class SurveillanceMonitor : MonoBehaviour
         new("3","Supply Closet",new(6.7f,1.6f,-3.1f),new(8,-.4f,-4.5f),new(14,180)),
         new("4A","East Hall",new(-4.7f,1.8f,-3),new(-4.7f,0,4),new(184,215)),
         new("4B","East Hall Corner",new(-4.7f,1.8f,6),new(-4.7f,0,1),new(184,264)),
-        new("5","Backstage",new(14,1.8f,5),new(10,-.4f,3),new(12,66)),
+        new("5","Dining Aisle",new(-.3f,2.1f,-11.7f),new(-1.38f,-.18f,-16.5f),new(12,66)),
         new("6","Kitchen",new(-11,1.8f,0),new(-11,0,-2),new(239,158),true),
         new("7","Restrooms",new(-17,1.7f,-19),new(-21,0,-23),new(238,75))
     };
@@ -42,6 +42,7 @@ public sealed class SurveillanceMonitor : MonoBehaviour
     Quaternion officeRotation;
     float officeFov, switchTime;
     NightIntruder[] intruders = System.Array.Empty<NightIntruder>();
+    internal NightIntruder[] Intruders => intruders;
     string outcome;
     bool raised;
     int channel;
@@ -68,11 +69,17 @@ public sealed class SurveillanceMonitor : MonoBehaviour
     OfficeDoorPanel[] panels = System.Array.Empty<OfficeDoorPanel>();
     bool CanRaiseMonitor => !lookingBehind && Mathf.Abs(Mathf.DeltaAngle(heading, 0)) <= 83f;
     bool lookingBehind;
+    OfficeMarionette marionette;
+    bool FacingRear => lookingBehind && !raised && Mathf.Abs(Mathf.DeltaAngle(heading, 180f)) < 85f;
+    bool PanelOpen => FacingRear && marionette && marionette.Active;
+    bool usingPanel;
 
     void SyncCursor()
     {
-        Cursor.lockState = raised || outcome != null ? CursorLockMode.None : CursorLockMode.Locked;
-        Cursor.visible = raised || outcome != null;
+        usingPanel = PanelOpen;
+        bool free = raised || usingPanel || outcome != null;
+        Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
+        Cursor.visible = free;
     }
 
     void OnEnable() => SyncCursor();
@@ -84,6 +91,7 @@ public sealed class SurveillanceMonitor : MonoBehaviour
     void Awake()
     {
         view = GetComponent<Camera>();
+        marionette = GetComponent<OfficeMarionette>();
         forward = transform.rotation;
         var map = GameObject.Find("FNAF1Map_Unity");
         if (map)
@@ -106,6 +114,12 @@ public sealed class SurveillanceMonitor : MonoBehaviour
     void LookAround(Keyboard keys)
     {
         if (keys.sKey.wasPressedThisFrame) lookingBehind = !lookingBehind;
+        if (lookingBehind && marionette && marionette.Active)
+        {
+            heading = Mathf.MoveTowardsAngle(heading, 180f, 420f * Time.deltaTime);
+            transform.rotation = Quaternion.AngleAxis(heading, Vector3.up) * forward * Quaternion.Euler(-6f, 0, 0);
+            return;
+        }
         float direction = 0f;
         if (keys.aKey.isPressed || keys.leftArrowKey.isPressed) direction -= 1f;
         if (keys.dKey.isPressed || keys.rightArrowKey.isPressed) direction += 1f;
@@ -135,7 +149,13 @@ public sealed class SurveillanceMonitor : MonoBehaviour
         if (outcome != null) return;
         AdvanceNight();
         if (elapsed >= NightSeconds) { FinishNight("6 AM   /   Shift complete"); return; }
+        if (marionette && marionette.Tick(Time.unscaledDeltaTime))
+        {
+            FinishNight("The Marionette caught you");
+            return;
+        }
         string watched = raised && !feeds[channel].audioOnly ? feeds[channel].id : null;
+        if (watched == "5") watched = "1B"; // Both feeds cover Freddy's dining stop.
         foreach (var intruder in intruders)
             if (intruder.Tick(Time.unscaledDeltaTime, watched))
             {
@@ -145,7 +165,13 @@ public sealed class SurveillanceMonitor : MonoBehaviour
         var keys = Keyboard.current;
         if (keys == null) return;
         if (keys.tabKey.wasPressedThisFrame || (raised && keys.escapeKey.wasPressedThisFrame)) Toggle();
-        if (!raised) { LookAround(keys); return; }
+        if (!raised)
+        {
+            LookAround(keys);
+            if (marionette && FacingRear) marionette.ReadCode(keys);
+            if (usingPanel != PanelOpen) SyncCursor();
+            return;
+        }
         if (keys.rightArrowKey.wasPressedThisFrame) Tune((channel + 1) % feeds.Length);
         if (keys.leftArrowKey.wasPressedThisFrame) Tune((channel + feeds.Length - 1) % feeds.Length);
     }
@@ -153,6 +179,7 @@ public sealed class SurveillanceMonitor : MonoBehaviour
     void FinishNight(string message)
     {
         if (raised) Lower();
+        if (marionette) marionette.StopFlicker();
         outcome = message;
         SyncCursor();
     }
@@ -215,13 +242,13 @@ public sealed class SurveillanceMonitor : MonoBehaviour
 
     void DrawOfficeHud(float width, float height)
     {
-        clockStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 28, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+        clockStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 25, wordWrap = false, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
         statusStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
         var panel = new Color(.025f,.044f,.052f,.93f);
         int hour = Mathf.FloorToInt(elapsed / 60f);
         Fill(new Rect(width-178,16,162,50),panel);
         GUI.Label(new Rect(width-168,20,65,42),"NIGHT 1",statusStyle);
-        GUI.Label(new Rect(width-107,18,82,44),(hour == 0 ? 12 : hour)+" AM",clockStyle);
+        GUI.Label(new Rect(width-109,18,88,44),(hour == 0 ? 12 : hour)+" AM",clockStyle);
         Fill(new Rect(16,height-66,160,50),panel);
         GUI.Label(new Rect(28,height-62,142,29),"POWER   "+Mathf.CeilToInt(power)+"%",statusStyle);
         Fill(new Rect(28,height-30,136,5),new Color(.24f,.27f,.27f));
@@ -273,10 +300,15 @@ public sealed class SurveillanceMonitor : MonoBehaviour
             GUI.Label(new Rect(123,310,80,22),"OFFICE");
             GUI.EndGroup();
         }
-        if (!raised)
+        if (!raised && !PanelOpen)
         {
             Fill(new Rect(w*.5f-2,h*.5f-2,4,4),new Color(0,0,0,.65f));
             Fill(new Rect(w*.5f-1,h*.5f-1,2,2),Color.white);
+        }
+        if (marionette)
+        {
+            if (raised && marionette.Dimmed) Fill(new Rect(0,0,w,h), new Color(0,0,0,.55f));
+            marionette.DrawPanel(w,h,FacingRear);
         }
         DrawOfficeHud(w,h);
         if (raised && GUI.Button(new Rect(w/2-92,h-40,184,32),"LOWER MONITOR   [TAB]")) Lower();
@@ -284,10 +316,3 @@ public sealed class SurveillanceMonitor : MonoBehaviour
         GUI.matrix=matrix;
     }
 }
-
-
-
-
-
-
-

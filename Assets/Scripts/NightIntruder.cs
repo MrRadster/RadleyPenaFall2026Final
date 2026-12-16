@@ -29,6 +29,9 @@ public sealed class NightIntruder
     }
 
     public string Name { get; }
+    internal Transform Actor => actor;
+    internal string Location => phase < 0 ? "Stage" : route[phase].feed ?? "Door";
+    internal event System.Action Moved;
     readonly Transform actor;
     readonly OfficeDoorPanel door;
     readonly Stop[] route;
@@ -83,6 +86,12 @@ public sealed class NightIntruder
         phase = next;
         observed = 0;
         remaining = Random.Range(13f, 23f);
+        PlaceActor();
+        Moved?.Invoke();
+    }
+
+    void PlaceActor()
+    {
         if (phase < 0) { actor.SetPositionAndRotation(home, homeRotation); return; }
         var stop = route[phase];
         actor.position = stop.feet + pivotOffset;
