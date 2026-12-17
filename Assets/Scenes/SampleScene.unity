@@ -20,7 +20,7 @@ RenderSettings:
   m_FogDensity: 0.01
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.115, g: 0.13, b: 0.16, a: 1}
+  m_AmbientSkyColor: {r: 0.1035, g: 0.117, b: 0.144, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
   m_AmbientIntensity: 1
@@ -133,6 +133,7 @@ GameObject:
   - component: {fileID: 330585547}
   - component: {fileID: 330585548}
   - component: {fileID: 330585549}
+  - component: {fileID: 330585550}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -271,6 +272,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OfficeMarionette
   model: {fileID: 2134789336}
+  riseModel: {fileID: 919132149155446097, guid: f5c77ac9f7fe6ed46a2102fc656cf907, type: 3}
+  previewRisePoses: 1
   officeLights:
   - {fileID: 561804254}
   - {fileID: 1959408250}
@@ -293,6 +296,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: aae1e2a92dbb7ed4588598101c71643a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RoutePosePreview
+--- !u!114 &330585550
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 330585543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9fc77dd46caf7945bdf96f9702de8d1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NightSoundscape
+  ambience: {fileID: 8300000, guid: 2d98f095a7648624f9a29b226ba7f05f, type: 3}
+  monitorUp: {fileID: 8300000, guid: c1d4c93d1859bde4284a4b8fd1c81dfb, type: 3}
+  feedChange: {fileID: 8300000, guid: b74c18adc46bcad4e98e6477d9442be8, type: 3}
+  freddySteps: {fileID: 8300000, guid: ddd83e29be0dabb49b1bfbea97241811, type: 3}
+  roomLevel: 0.095
+  monitorLevel: 0.31
+  stepLevel: 0.78
 --- !u!1 &396875766
 GameObject:
   m_ObjectHideFlags: 0
@@ -356,7 +378,7 @@ Light:
   serializedVersion: 12
   m_Type: 1
   m_Color: {r: 0.48, g: 0.57, b: 0.74, a: 1}
-  m_Intensity: 0.16
+  m_Intensity: 0.126
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -498,7 +520,7 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 1, g: 0.62, b: 0.32, a: 1}
-  m_Intensity: 3.4
+  m_Intensity: 2.76
   m_Range: 6
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -743,7 +765,7 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.57, g: 0.66, b: 0.8, a: 1}
-  m_Intensity: 1.25
+  m_Intensity: 1.02
   m_Range: 4.8
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -1008,7 +1030,7 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.3, g: 0.65, b: 0.75, a: 1}
-  m_Intensity: 0.75
+  m_Intensity: 0.64
   m_Range: 2
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208

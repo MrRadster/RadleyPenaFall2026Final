@@ -3,81 +3,135 @@ using UnityEngine.InputSystem;
 
 public sealed class OfficeMarionette : MonoBehaviour
 {
-    [SerializeField] Transform model;
-    [SerializeField] Light[] officeLights;
-    [SerializeField, Min(1)] float rollInterval = 10f;
-    [SerializeField] Vector3[] positions =
+    [SerializeField] private Transform model;
+    [SerializeField] private GameObject riseModel;
+    [SerializeField] private bool previewRisePoses = true;
+    [SerializeField] private Light[] officeLights;
+    [SerializeField, Min(1)] private float rollInterval = 10f;
+    [SerializeField] private Vector3[] positions =
     {
-        new(-.15f, -1.51f, 7.02f),
-        new(.22f, -1.51f, 6.54f),
-        new(-.12f, -1.51f, 6.04f),
+        new(-0.15f, -1.51f, 7.02f),
+        new(0.22f, -1.51f, 6.54f),
+        new(-0.12f, -1.51f, 6.04f),
         new(0, -1.51f, 5.56f)
     };
 
-    const float FlickerDuration = .48f;
-    const int CodeLength = 4;
-    readonly System.Random random = new();
-    float[] intensities;
-    float rollTimer, flickerTime, messageTime;
-    int phase;
-    string code, entry = "";
-    const float ShutdownWindow = 10f;
-    float secondsLeft;
-    bool Critical => phase == positions.Length;
-    GUIStyle label, display, small;
-    static readonly Color Green = new Color32(176, 236, 163, 255);
-    static readonly Color Alarm = new Color32(255, 105, 74, 255);
-    static readonly Color Steel = new Color32(57, 63, 59, 255);
-    static readonly Color ScreenBlack = new Color32(9, 19, 15, 255);
-    static readonly string[] Keys = { "1","2","3","4","5","6","7","8","9","CLR","0","DEL" };
+    private const float FlickerDuration = 0.48f;
+    private const int MovementOdds = 4;
+    private const float ShutdownWindow = 10f;
+    private const float DimmedIntensity = 0.035f;
 
+    private readonly MaintenancePanel panel = new();
+    private Transform[] poses;
+    private Transform visibleModel;
+    private readonly System.Random random = new();
+    private float[] intensities;
+    private float rollTimer;
+    private float flickerTime;
+    private float messageTime;
+    private int phase;
+    private string code;
+    private string entry = string.Empty;
+    private float secondsLeft;
+    private bool Critical => phase == positions.Length;
     public bool Active => phase > 0;
     public bool Dimmed { get; private set; }
+    private bool UsePoses => previewRisePoses && poses != null;
+    internal float RearPitch => UsePoses ? phase switch
+    {
+        1 => 21f,
+        2 => 10f,
+        3 => 3f,
+        _ => -36f
+    } : -6f;
 
-    void Awake()
+    private void Awake()
     {
         model.gameObject.SetActive(false);
+        if (riseModel) LoadPoses();
         intensities = new float[officeLights.Length];
         rollTimer = rollInterval;
+    }
+
+    private void LoadPoses()
+    {
+        var root = Instantiate(riseModel, model.parent).transform;
+        root.SetPositionAndRotation(model.position, model.rotation);
+        root.localScale = model.localScale;
+        poses = new Transform[positions.Length];
+        for (int i = 0; i < poses.Length; i++)
+        {
+            poses[i] = root.Find($"Rise{i + 1}");
+            if (!poses[i])
+            {
+                Destroy(root.gameObject);
+                poses = null;
+                return;
+            }
+            poses[i].gameObject.SetActive(false);
+        }
     }
 
     public bool Tick(float seconds)
     {
         messageTime = Mathf.Max(0, messageTime - seconds);
-        if (flickerTime > 0)
-        {
-            flickerTime = Mathf.Max(0, flickerTime - seconds);
-            SetDimmed(flickerTime > .36f || (flickerTime > .09f && flickerTime < .23f));
-        }
+        UpdateFlicker(seconds);
 
         if (Critical)
         {
             secondsLeft = Mathf.Max(0, secondsLeft - seconds);
             return secondsLeft <= 0;
         }
+
         rollTimer -= seconds;
         if (rollTimer > 0) return false;
+
         rollTimer += rollInterval;
-        if (random.Next(4) == 0) Advance();
+        if (random.Next(MovementOdds) == 0) Advance();
         return false;
     }
 
-    void Advance()
+    private void Advance()
     {
         if (!Active)
         {
             messageTime = 0;
             code = random.Next(10000).ToString("D4");
-            model.gameObject.SetActive(true);
         }
-        model.position = positions[phase];
+
         phase++;
+        RefreshPose();
         if (Critical) secondsLeft = ShutdownWindow;
         flickerTime = FlickerDuration;
         SetDimmed(true);
     }
 
-    void SetDimmed(bool dim)
+    private void LateUpdate()
+    {
+        if (Active && visibleModel != (UsePoses ? poses[phase - 1] : model)) RefreshPose();
+    }
+
+    private void RefreshPose()
+    {
+        if (visibleModel) visibleModel.gameObject.SetActive(false);
+        visibleModel = null;
+        if (!Active) return;
+        visibleModel = UsePoses ? poses[phase - 1] : model;
+        visibleModel.position = positions[phase - 1];
+        visibleModel.gameObject.SetActive(true);
+    }
+
+    private void UpdateFlicker(float seconds)
+    {
+        if (flickerTime <= 0) return;
+
+        flickerTime = Mathf.Max(0f, flickerTime - seconds);
+        bool firstPulse = flickerTime > 0.36f;
+        bool secondPulse = flickerTime > 0.09f && flickerTime < 0.23f;
+        SetDimmed(firstPulse || secondPulse);
+    }
+
+    private void SetDimmed(bool dim)
     {
         if (dim == Dimmed) return;
         Dimmed = dim;
@@ -86,7 +140,7 @@ public sealed class OfficeMarionette : MonoBehaviour
             var lamp = officeLights[i];
             if (!lamp) continue;
             if (dim) intensities[i] = lamp.intensity;
-            lamp.intensity = dim ? intensities[i] * .035f : intensities[i];
+            lamp.intensity = dim ? intensities[i] * DimmedIntensity : intensities[i];
         }
     }
 
@@ -96,13 +150,12 @@ public sealed class OfficeMarionette : MonoBehaviour
         SetDimmed(false);
     }
 
-    void OnDisable() => StopFlicker();
+    private void OnDisable() => StopFlicker();
 
     public void ReadCode(Keyboard keys)
     {
         if (!Active) return;
-        if (keys.backspaceKey.wasPressedThisFrame && entry.Length > 0)
-            entry = entry.Substring(0, entry.Length - 1);
+        if (keys.backspaceKey.wasPressedThisFrame) DeleteDigit();
 
         for (int i = 0; i < 10; i++)
         {
@@ -115,91 +168,52 @@ public sealed class OfficeMarionette : MonoBehaviour
         }
     }
 
-    void EnterDigit(int digit)
+    private void DeleteDigit()
+    {
+        if (entry.Length > 0) entry = entry.Substring(0, entry.Length - 1);
+    }
+
+    private void EnterDigit(int digit)
     {
         messageTime = 0;
         entry += digit.ToString();
-        if (entry.Length < CodeLength) return;
+        if (entry.Length < code.Length) return;
+
         bool accepted = entry == code;
         entry = "";
         messageTime = accepted ? 2f : 1f;
         if (!accepted) return;
+
         secondsLeft = 0;
         phase = 0;
-        model.gameObject.SetActive(false);
+        RefreshPose();
         rollTimer = rollInterval;
         StopFlicker();
     }
 
-    static void Paint(Rect rect, Color color)
-    {
-        var previous = GUI.color;
-        GUI.color = color;
-        GUI.DrawTexture(rect, Texture2D.whiteTexture);
-        GUI.color = previous;
-    }
-
-    static void Print(Rect rect, string text, GUIStyle style, Color color)
-    {
-        style.normal.textColor = color;
-        GUI.Label(rect, text, style);
-    }
-
     public void DrawPanel(float width, float height, bool facingRear)
     {
-        if (!facingRear || (!Active && messageTime <= 0)) return;
-        label ??= new GUIStyle(GUI.skin.label) {
-            alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold,
-            padding = new RectOffset(), wordWrap = false
-        };
-        display ??= new GUIStyle(label) { fontSize = 25 };
-        small ??= new GUIStyle(label) { fontSize = 11 };
+        if (!facingRear) return;
         if (!Active)
         {
-            var banner = new Rect((width-260)/2, 21, 260, 35);
-            Paint(banner, ScreenBlack);
-            Print(banner, "MARIONETTE   /   DISABLED", label, Green);
+            if (messageTime > 0) panel.DrawDisabled(width);
             return;
         }
-        GUI.BeginGroup(new Rect(20, (height - 376) / 2, 274, 338));
-        Paint(new Rect(0,0,274,338), Color.black);
-        Paint(new Rect(2,2,270,332), Steel);
-        Paint(new Rect(3,3,268,2), new Color(.49f,.51f,.46f));
-        Print(new Rect(0,6,274,28), "M A I N T E N A N C E", label, Color.white);
-        for (int i=0; i<2; i++)
-        {
-            float x = 12 + 244*i;
-            Paint(new Rect(x,17,6,6), Color.black);
-            Paint(new Rect(x,19,6,1), Color.gray);
-        }
 
-        Paint(new Rect(12,36,250,100), Color.black);
-        Paint(new Rect(15,39,244,94), ScreenBlack);
-        Print(new Rect(15,45,244,18), "MARIONETTE", label, Green);
-        Paint(new Rect(27,70,220,1), Steel);
-        Print(new Rect(26,77,104,18), "RESET CODE", small, Green);
-        Print(new Rect(144,77,104,18), "INPUT", small, Green);
-        Print(new Rect(26,94,104,32), code, display, Green);
-        Print(new Rect(144,94,104,32), entry.PadRight(CodeLength,'_'), display, Color.white);
-        for (int y=40; y<132; y+=4) Paint(new Rect(15,y,244,1),new Color(0,0,0,.10f));
+        string key = panel.DrawKeypad(height, code, entry, messageTime > 0);
+        if (key == null) return;
 
-        for (int i=0; i<Keys.Length; i++)
+        switch (key)
         {
-            var rect = new Rect(15 + i%3*83, 146 + i/3*38, 78, 33);
-            bool hover = rect.Contains(Event.current.mousePosition);
-            Paint(rect, Color.black);
-            Paint(new Rect(rect.x+1,rect.y+1,76,29), hover ? Green : new Color(.15f,.18f,.17f));
-            Paint(new Rect(rect.x+1,rect.y+1,76,1), new Color(.5f,.55f,.54f));
-            Print(rect, Keys[i], label, hover ? ScreenBlack : Color.white);
-            if (!GUI.Button(rect, GUIContent.none, GUIStyle.none)) continue;
-            if (Keys[i] == "CLR") entry = "";
-            else if (Keys[i] == "DEL") entry = entry.Length == 0 ? "" : entry.Substring(0,entry.Length-1);
-            else EnterDigit(Keys[i][0] - '0');
+            case "CLR":
+                entry = "";
+                break;
+            case "DEL":
+                DeleteDigit();
+                break;
+            default:
+                EnterDigit(key[0] - '0');
+                break;
         }
-        bool rejected = Active && messageTime > 0;
-        Print(new Rect(0,299,274,27), rejected ? "INVALID CODE   /   RETRY" : "TYPE OR CLICK TO DISABLE", small, rejected ? Alarm : Color.white);
-        GUI.EndGroup();
     }
 }
-
-

@@ -1,0 +1,13 @@
+Night sound credits
+
+Kenney (CC0 1.0)
+https://kenney.nl/assets/impact-sounds
+https://kenney.nl/assets/interface-sounds
+https://creativecommons.org/publicdomain/zero/1.0/
+
+AfterHours mixes a synthesized fan and electrical hum with pitched metal ticks.
+MonitorUp and FeedChange use switch, click, open and glitch sounds with synthesized electronic sweeps and static.
+
+FreddySteps.mp3
+Big Robot Footstep 016 by audiopapkin
+Project-supplied file audiopapkin-big-robot-footstep-016-445102.mp3
